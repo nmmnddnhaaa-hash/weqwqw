@@ -1,0 +1,127 @@
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local NoclipPlayersEnabled = false
+local SteppedConnection = nil
+local ActiveParts = {}
+
+-- Function to refresh and cache other players' parts
+local function refreshPartsCache()
+    ActiveParts = {}
+    if not NoclipPlayersEnabled then return end
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            for _, part in ipairs(player.Character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    table.insert(ActiveParts, part)
+                end
+            end
+        end
+    end
+end
+
+-- Listen to player and character events to keep cache updated
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        task.wait(0.5) -- Wait for character parts to load
+        if NoclipPlayersEnabled then
+            refreshPartsCache()
+        end
+    end)
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        player.CharacterAdded:Connect(function()
+            task.wait(0.5)
+            if NoclipPlayersEnabled then
+                refreshPartsCache()
+            end
+        end)
+    end
+end
+
+-- Create GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "FastNoclipGUI"
+ScreenGui.ResetOnSpawn = false
+
+pcall(function()
+    ScreenGui.Parent = CoreGui
+end)
+if not ScreenGui.Parent then
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 200, 0, 90)
+MainFrame.Position = UDim2.new(0.05, 0, 0.4, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.BackgroundTransparency = 1
+Title.Text = "Players Noclip (Fast)"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 13
+Title.Font = Enum.Font.SourceSansBold
+Title.Parent = MainFrame
+
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Size = UDim2.new(0.85, 0, 0, 38)
+ToggleButton.Position = UDim2.new(0.075, 0, 0.45, 0)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+ToggleButton.Text = "Players Noclip: OFF"
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.TextSize = 13
+ToggleButton.Font = Enum.Font.SourceSansSemibold
+ToggleButton.Parent = MainFrame
+
+local ButtonCorner = Instance.new("UICorner")
+ButtonCorner.CornerRadius = UDim.new(0, 6)
+ButtonCorner.Parent = ToggleButton
+
+-- Toggle Action
+ToggleButton.MouseButton1Click:Connect(function()
+    NoclipPlayersEnabled = not NoclipPlayersEnabled
+
+    if NoclipPlayersEnabled then
+        ToggleButton.Text = "Players Noclip: ON"
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(50, 180, 80)
+        
+        refreshPartsCache()
+        
+        -- Ultra-lightweight loop: just sets CanCollide = false on pre-cached parts (Zero Lag)
+        SteppedConnection = RunService.Stepped:Connect(function()
+            for i = 1, #ActiveParts do
+                local part = ActiveParts[i]
+                if part and part.Parent then
+                    part.CanCollide = false
+                end
+            end
+        end)
+    else
+        ToggleButton.Text = "Players Noclip: OFF"
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+        
+        if SteppedConnection then
+            SteppedConnection:Disconnect()
+            SteppedConnection = nil
+        end
+        
+        ActiveParts = {}
+    end
+end)
